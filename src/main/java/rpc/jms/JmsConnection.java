@@ -111,7 +111,7 @@ public final class JmsConnection implements RpcTransport {
             //Ziel wird erst beim Senden angegeben -> ein Producer fuer alle Queues
             this.producer = sendSession.createProducer(null);
 
-            //5. Message Producer
+            //5. Message Consumer
             //Listener fuer Antworten auf der EMPFANGS-Session, VOR connection.start()
             MessageConsumer replyConsumer = receiveSession.createConsumer(replyQueue);
             replyConsumer.setMessageListener(this::onReply);
