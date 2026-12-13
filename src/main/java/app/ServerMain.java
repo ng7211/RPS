@@ -22,12 +22,19 @@ public final class ServerMain {
 
     private static final String DEFAULT_BROKER = "tcp://localhost:61616";
 
-    public static void main(String[] args) {
-        String brokerUrl = args.length > 0 ? args[0] : DEFAULT_BROKER;
+    static void main(String[] args) {
+        if (args.length < 1) {
+            System.err.println("Usage: ServerMain <serverName> [brokerUrl]");
+            System.exit(1);
+            return;
+        }
+        String serverName = args[0];                                   // z.B. server-alice
+        String brokerUrl = args.length > 1 ? args[1] : DEFAULT_BROKER;
+        String requestQueue = JmsConnection.requestQueueFor(serverName);
 
         //Codec und EINE Server-Uhr
         Codec codec = new Codec();
-        VectorClock serverClock = new VectorClock("server");
+        VectorClock serverClock = new VectorClock(serverName);
 
         //Transport für Notifications an die Clients
         JmsConnection notifierConnection;
@@ -41,7 +48,7 @@ public final class ServerMain {
 
         //Spiellogik wie in der lokalen Version
         GameServiceDispatcher dispatcher = getGameServiceDispatcher(notifierConnection, codec);
-        JmsRpcServer server = new JmsRpcServer(brokerUrl, dispatcher, serverClock, codec, notifierConnection);
+        JmsRpcServer server = new JmsRpcServer(brokerUrl, requestQueue, dispatcher, serverClock, codec, notifierConnection);
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop();
@@ -49,7 +56,7 @@ public final class ServerMain {
         }));
 
         server.start();
-        System.out.println("Server connected to " + brokerUrl + ", listening on " + JmsRpcServer.REQUEST_QUEUE);
+        System.out.println("Server connected to " + brokerUrl + ", listening on " + requestQueue);
         //JMS-Threads halten die JVM am Leben.
     }
 

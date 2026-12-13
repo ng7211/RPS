@@ -17,8 +17,8 @@ import java.util.Map;
  */
 public final class JmsRpcServer {
 
-    public static final String REQUEST_QUEUE = JmsConnection.REQUEST_QUEUE;
     public static final String EVENT_QUEUE_PREFIX = JmsConnection.EVENT_QUEUE_PREFIX;
+    private final String requestQueueName;
 
     private final String brokerUrl;
     private final Dispatcher dispatcher;
@@ -30,9 +30,10 @@ public final class JmsRpcServer {
     private Session session;                  //gehört dem Listener-Thread
     private MessageProducer replyProducer;
 
-    public JmsRpcServer(String brokerUrl, Dispatcher dispatcher, VectorClock clock,
+    public JmsRpcServer(String brokerUrl, String requestQueueName, Dispatcher dispatcher, VectorClock clock,
                         Codec codec, JmsConnection notifier) {
         this.brokerUrl = brokerUrl;
+        this.requestQueueName = requestQueueName;
         this.dispatcher = dispatcher;
         this.clock = clock;
         this.codec = codec;
@@ -45,11 +46,11 @@ public final class JmsRpcServer {
             session = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
             replyProducer = session.createProducer(null);
 
-            MessageConsumer consumer = session.createConsumer(session.createQueue(REQUEST_QUEUE));
+            MessageConsumer consumer = session.createConsumer(session.createQueue(requestQueueName));
             consumer.setMessageListener(this::onRequest);
 
             connection.start(); //erst nach dem Listener
-            System.out.println("[server] lauscht auf " + REQUEST_QUEUE);
+            System.out.println("[server] lauscht auf " + requestQueueName);
         } catch (JMSException e) {
             stop();
             throw new ConnectionException("Server-Start fehlgeschlagen", e);
@@ -75,7 +76,6 @@ public final class JmsRpcServer {
             //2. Fachlogik über den Skeleton
             JsonRpcMessage response;
             try {
-                CausalContext.set(receivedVc); //Zeitstempel des Absenders für das Zurückspulen
                 JsonNode result = dispatcher.dispatch(request.method(), request.params());
                 response = new JsonRpcMessage(null, null, result, null, request.id());
             } catch (RpcException e) {

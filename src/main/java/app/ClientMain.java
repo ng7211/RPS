@@ -30,8 +30,8 @@ public final class ClientMain {
 
     public static void main(String[] args) {
         //Argumente prüfen
-        if (args.length < 1) {
-            System.err.println("Usage: ClientMain <name> [id] [brokerUrl]");
+        if (args.length < 3) {
+            System.err.println("Usage: ClientMain <name> <id> <serverName> [brokerUrl]");
             System.exit(1);
             return;
         }
@@ -48,14 +48,15 @@ public final class ClientMain {
                 return;
             }
         }
-        String brokerUrl = args.length >= 3 ? args[2] : DEFAULT_BROKER;
+        String serverName = args[2];
+        String brokerUrl = args.length >= 4 ? args[3] : DEFAULT_BROKER;
 
         //Codec, Uhr und Verbindung zum Broker
         Codec codec = new Codec();
         VectorClock clock = new VectorClock(key);
         JmsConnection connection;
         try {
-            connection = new JmsConnection(brokerUrl, key, clock, codec);
+            connection = new JmsConnection(brokerUrl, key, JmsConnection.requestQueueFor(serverName), clock, codec);
         } catch (RuntimeException e) {
             System.err.println("Cannot reach broker at " + brokerUrl + " (" + e.getMessage() + ")");
             System.exit(1);
@@ -73,12 +74,10 @@ public final class ClientMain {
         GameClient gameClient = new GameClient(service, player, endpoint);
 
         //ConsoleUI mit genau einem Eintrag
-        //Mit Verzoegerungs-Steuerung fuer die Demo (Befehl: <name> delay <ms> <zug>)
         ConsoleUI ui = new ConsoleUI(
                 Map.of(key, gameClient),
                 new BufferedReader(new InputStreamReader(System.in)),
-                System.out::println,
-                connection::setNextDelay);
+                System.out::println);
         ui.run();
 
         //Aufräumen
