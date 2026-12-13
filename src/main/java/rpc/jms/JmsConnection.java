@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Channels (Queues):
  * <ul>
- *   <li>{@value #REQUEST_QUEUE}: Requests aller Clients an den Server</li>
+ *   <li>{@value #REQUEST_QUEUE_PREFIX}: Requests aller Clients an den Server</li>
  *   <li>{@code game.reply.<owner>}: Antworten an genau diesen Client</li>
  *   <li>{@code game.events.<owner>}: Notifications (Callbacks) an genau diesen Client</li>
  * </ul>
@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class JmsConnection implements RpcTransport {
 
     public static final String REQUEST_QUEUE = "game.requests";
+    public static final String REQUEST_QUEUE_PREFIX = "game.requests.";
     public static final String REPLY_QUEUE_PREFIX = "game.reply.";
     public static final String EVENT_QUEUE_PREFIX = "game.events.";
 
@@ -83,10 +84,16 @@ public final class JmsConnection implements RpcTransport {
      * @throws ConnectionException wenn der Broker nicht erreichbar ist
      */
     public JmsConnection(String brokerUrl, String owner, VectorClock clock, Codec codec) {
+        this(brokerUrl, owner, REQUEST_QUEUE, clock, codec);
+    }
+
+    public JmsConnection(String brokerUrl, String owner, String requestQueueName,
+                         VectorClock clock, Codec codec) {
         if (brokerUrl == null || brokerUrl.isBlank() || owner == null || owner.isBlank()
-                || clock == null || codec == null) {
+                || clock == null || codec == null || requestQueueName == null || requestQueueName.isBlank()) {
             throw new IllegalArgumentException("One or more parameters are null or blank.");
         }
+
         this.owner = owner;
         this.clock = clock;
         this.codec = codec;
@@ -103,7 +110,7 @@ public final class JmsConnection implements RpcTransport {
             this.receiveSession = c.createSession(false, Session.AUTO_ACKNOWLEDGE);
 
             //4. Destination
-            this.requestQueue = sendSession.createQueue(REQUEST_QUEUE);
+            this.requestQueue = sendSession.createQueue(requestQueueName);
             this.replyQueue = sendSession.createQueue(REPLY_QUEUE_PREFIX + owner);
             this.eventQueue = sendSession.createQueue(EVENT_QUEUE_PREFIX + owner);
 
@@ -347,5 +354,14 @@ public final class JmsConnection implements RpcTransport {
         } catch (JMSException e) {
             System.err.printf("[%s] Fehler beim Schliessen: %s%n", owner, e);
         }
+    }
+
+    /**
+     * Name der Request Queue eines lokalen Servers z.B. game.request.server-alice
+     * @param serverName der Server des Clients
+     * @return Name der Request Queue
+     */
+    public static String requestQueueFor(String serverName) {
+        return REQUEST_QUEUE_PREFIX + serverName;
     }
 }
