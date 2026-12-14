@@ -18,6 +18,7 @@ public class RpcException extends RuntimeException {
     public static final int INVALID_MOVE = 1003;
     public static final int ALREADY_MOVED = 1004;
     public static final int UNKNOWN_PLAYER = 1005;
+    public static final int NOT_YOUR_TURN = 1006;
 
     public RpcException(int code, String message) {
         super(message);
@@ -41,6 +42,7 @@ public class RpcException extends RuntimeException {
             case InvalidMoveException e -> INVALID_MOVE;
             case AlreadyMovedException e -> ALREADY_MOVED;
             case UnknownPlayerException e -> UNKNOWN_PLAYER;
+            case NotYourTurnException e -> NOT_YOUR_TURN;
             case IllegalArgumentException e -> INVALID_PARAMS;
             case null, default -> INTERNAL_ERROR;
         };
@@ -60,6 +62,7 @@ public class RpcException extends RuntimeException {
             case ALREADY_MOVED -> new AlreadyMovedException(message);
             case UNKNOWN_PLAYER -> new UnknownPlayerException(message);
             case INVALID_PARAMS -> new IllegalArgumentException(message);
+            case NOT_YOUR_TURN -> new NotYourTurnException(message);
             default -> new RpcException(code, message);
         };
     }

@@ -1,7 +1,8 @@
-// AI-GENERATED-START: JUnit 5 Tests für ConitDTO-Roundtrip mit Codec und Jackson - 14.12.2026
+// AI-GENERATED-START: Aktualisierte JUnit 5 Tests für ConitDTO mit playerServers (Codec & Jackson) - 14.12.2026
 package replication;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import common.dtos.Player;
 import common.dtos.RoundResult;
 import common.enums.FinishReason;
@@ -51,6 +52,7 @@ public class ConitCodecRoundtripTest {
                 3L,
                 "server-1",
                 "server-2",
+                Map.of("Alice", "server-1", "Bob", "server-2"),
                 Map.of("server-1", 2, "server-2", 1),
                 ConitType.MOVE,
                 state
@@ -72,6 +74,7 @@ public class ConitCodecRoundtripTest {
         assertEquals(3L, decoded.version());
         assertEquals("server-1", decoded.origin());
         assertEquals("server-2", decoded.primary());
+        assertEquals(Map.of("Alice", "server-1", "Bob", "server-2"), decoded.playerServers());
         assertEquals(ConitType.MOVE, decoded.type());
         assertEquals(Map.of("server-1", 2, "server-2", 1), decoded.vectorClock());
 
@@ -102,6 +105,7 @@ public class ConitCodecRoundtripTest {
         assertEquals("replication.update", incoming.method());
         assertEquals(42L, incoming.id());
         assertEquals(original, decoded);
+        assertEquals(Map.of("Alice", "server-1", "Bob", "server-2"), decoded.playerServers());
     }
 
     @Test
@@ -122,6 +126,7 @@ public class ConitCodecRoundtripTest {
                 7L,
                 "server-2",
                 "server-2",
+                Map.of(),
                 Map.of("server-2", 4),
                 ConitType.STATE_SYNC,
                 finishedState
@@ -131,6 +136,7 @@ public class ConitCodecRoundtripTest {
         ConitDTO decoded = codec.fromNode(node, ConitDTO.class);
 
         assertEquals(original, decoded);
+        assertTrue(decoded.playerServers().isEmpty());
         assertTrue(decoded.state().pendingMoves().isEmpty());
         assertEquals(winner, decoded.state().winner());
         assertEquals(FinishReason.SCORE, decoded.state().finishReason());
@@ -140,7 +146,7 @@ public class ConitCodecRoundtripTest {
     @Test
     void testConitDtoFromNodeUngueltigerEnumWertWirftInvalidParams() {
         JsonNode invalidNode = codec.toNode(sampleConit());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) invalidNode).put("type", "UNKNOWN_CONIT_TYPE");
+        ((ObjectNode) invalidNode).put("type", "UNKNOWN_CONIT_TYPE");
 
         RpcException ex = assertThrows(RpcException.class, () -> codec.fromNode(invalidNode, ConitDTO.class));
         assertEquals(RpcException.INVALID_PARAMS, ex.getCode());

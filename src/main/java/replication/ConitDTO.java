@@ -18,6 +18,7 @@ public record ConitDTO(
         long version,
         String origin,
         String primary,
+        Map<String, String> playerServers,   // Spielername -> Server, an dem sein Client hängt
         Map<String, Integer> vectorClock,
         ConitType type,
         ReplicaState state) {
