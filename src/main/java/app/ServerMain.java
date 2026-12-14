@@ -54,13 +54,23 @@ public final class ServerMain {
 
         //Das Replikat: Ein Game-Objekt für C-S und S-S
         Game game = new Game(3, new ClassicRules());
+        ReplicaManager replica = new ReplicaManager(serverName, game);
 
-        //C-S: Spiellogik, Skeleton und Server
-        GameServiceDispatcher dispatcher = getGameServiceDispatcher(game, notifierConnection, codec);
+        //C-S: Anwendung
+        ListenerRegistry registry = new ListenerRegistry();
+        Notifier notifier = new Notifier(registry);
+        JmsListenerFactory factory = new JmsListenerFactory(notifierConnection);
+        GameServiceImpl service = new GameServiceImpl(game, registry, notifier, factory);
+
+        //beide Richtungen verbinden
+        service.setReplica(replica);          // lokale Änderung -> Conit verschicken
+        replica.setChangeListener(service);   // fremde Conit -> Rückrufe an den eigenen Client
+
+        //C-S: Skeleton und Server
+        GameServiceDispatcher dispatcher = new GameServiceDispatcher(service, codec);
         JmsRpcServer server = new JmsRpcServer(brokerUrl, requestQueue, dispatcher, serverClock, codec, notifierConnection);
 
         //S-S: Replikat, Transport, Stub und Skeleton
-        ReplicaManager replica = new ReplicaManager(serverName, game);
         JmsReplicationChannel replChannel =
                 new JmsReplicationChannel(brokerUrl, serverName, codec, minDelay, maxDelay);
         replica.setPeers(new ReplicationProxy(replChannel));
@@ -76,17 +86,6 @@ public final class ServerMain {
         server.start();
         System.out.println("[" + serverName + "] connected to " + brokerUrl + ", listening on " + requestQueue);
         replica.start();   // hello an die anderen Server
-        // JMS-Threads halten die JVM am Leben.
-    }
-
-    private static GameServiceDispatcher getGameServiceDispatcher(Game game, JmsConnection notifierConnection, Codec codec) {
-        ListenerRegistry registry = new ListenerRegistry();
-        Notifier notifier = new Notifier(registry);
-
-        // JMS-Factory statt ConnectionListenerFactory, Dienst unverändert
-        JmsListenerFactory factory = new JmsListenerFactory(notifierConnection);
-        GameServiceImpl service = new GameServiceImpl(game, registry, notifier, factory);
-
-        return new GameServiceDispatcher(service, codec);
+        //JMS-Threads halten die JVM am Leben.
     }
 }
