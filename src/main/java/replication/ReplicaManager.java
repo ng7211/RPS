@@ -1,6 +1,7 @@
 package replication;
 
 import clock.VectorClock;
+import common.dtos.GameState;
 import server.Game;
 
 public class ReplicaManager implements ReplicationService{
@@ -14,6 +15,8 @@ public class ReplicaManager implements ReplicationService{
     private ReplicationService peers;       //Proxy an die anderen Server
     private long version = 0;               //zuletzt angewendete Version
     private String primary;                 //aktueller Primary (Servername)
+
+    private ReplicaChangeListener changeListener;
 
     public ReplicaManager(String serverName, Game game) {
         if (serverName == null || serverName.isBlank() || game == null) {
@@ -76,7 +79,23 @@ public class ReplicaManager implements ReplicationService{
 
     @Override
     public void update(ConitDTO conit) {
-        System.out.printf("[%s] update v%d %s von %s%n", serverName, conit.version(), conit.type(), conit.origin());
+        if (conit.version() <= version) {
+            System.out.printf("[%s] update v%d ignoriert (habe schon v%d)%n", serverName, conit.version(), version);
+            return;
+        }
+        GameState before = game.snapshot();
+        game.importState(conit.state());
+        version = conit.version();
+        primary = conit.primary();
+        clock.merge(conit.vectorClock());
+        GameState after = game.snapshot();
+
+        System.out.printf("[%s] APPLY v%d %s von %s, primary=%s, VC %s%n",
+                serverName, version, conit.type(), conit.origin(), primary, clock.snapshot());
+
+        if (changeListener != null) {
+            changeListener.onRemoteChange(before, after);
+        }
     }
 
     @Override
@@ -92,5 +111,13 @@ public class ReplicaManager implements ReplicationService{
     /**Beim Herunterfahren abmelden. */
     public void stop() {
         if (peers != null) peers.bye(serverName);
+    }
+
+    public void setChangeListener(ReplicaChangeListener changeListener) {
+        this.changeListener = changeListener;
+    }
+
+    public synchronized String currentPrimary() {
+        return primary;
     }
 }
