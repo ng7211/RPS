@@ -1,6 +1,7 @@
 package server;
 
 import clock.VectorClock;
+import common.exceptions.NotYourTurnException;
 import common.exceptions.UnknownPlayerException;
 import common.dtos.*;
 import common.enums.GamePhase;
@@ -46,6 +47,11 @@ public class GameServiceImpl implements GameService, ReplicaChangeListener {
         synchronized (lock()) {
             GameListener listener = factory.create(endpoint);
             game.addPlayer(player);
+
+            if (replica != null) {
+                replica.registerLocalPlayer(player.name());
+            }
+
             registry.put(player, listener);
             GameState state = game.snapshot();
 
@@ -67,6 +73,10 @@ public class GameServiceImpl implements GameService, ReplicaChangeListener {
     @Override
     public MoveStatus submitMove(Player player, Move move) {
         synchronized (lock()) {
+            if (replica != null && !replica.isPrimary()) {
+                throw new NotYourTurnException("Not your turn - primary is " + replica.currentPrimary());
+            }
+
             MoveStatus status = applyAndNotify(player, move);   // wirft bei ungültigem Zug -> nichts verteilen
             publish(replication.ConitType.MOVE);
             return status;
@@ -167,7 +177,7 @@ public class GameServiceImpl implements GameService, ReplicaChangeListener {
     /**Nach einer lokalen Änderung an die anderen Server verteilen (nicht im lokalen Betrieb). */
     private void publish(replication.ConitType type) {
         if (replica != null) {
-            replica.publishLocalChange(type, replica.currentPrimary());   // Primary-Wechsel: Schritt 7
+            replica.publishLocalChange(type, replica.nextPrimary());   // Primary-Wechsel
         }
     }
 }

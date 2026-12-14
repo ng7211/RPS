@@ -1,4 +1,4 @@
-// AI-GENERATED-START: JUnit 5 Tests für ReplicaManager.update(), onRemoteChange() und Replica-Integration - 14.12.2026
+// AI-GENERATED-START: Aktualisierte JUnit 5 Tests für ReplicaManager.update(), onRemoteChange() und Replica-Integration - 14.12.2026
 package replication;
 
 import common.dtos.CallbackEndpoint;
@@ -115,6 +115,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
         // Version 0 auf initialer Version 0 -> ignoriert
         ConitDTO v0Conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 0L, "server-2", "server-2",
+                Map.of("Alice", "server-1", "Bob", "server-2"),
                 Map.of("server-2", 5), ConitType.JOIN,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0, "Bob", 0), List.of(), null, FinishReason.NONE)
         );
@@ -128,6 +129,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
         // Auf Version 2 heben, danach Version 1 und Version 2 erneut senden -> beide ignoriert
         ConitDTO v2Conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 2L, "server-2", "server-2",
+                Map.of("Alice", "server-1", "Bob", "server-2"),
                 Map.of("server-2", 2), ConitType.JOIN,
                 stateWithPlayers(GamePhase.RUNNING, 1, Map.of("Alice", 0, "Bob", 0), List.of(), null, FinishReason.NONE)
         );
@@ -137,6 +139,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
 
         ConitDTO v1OlderConit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-1",
+                Map.of("Alice", "server-1"),
                 Map.of("server-2", 9), ConitType.JOIN,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0), List.of(), null, FinishReason.NONE)
         );
@@ -155,6 +158,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
 
         ConitDTO conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-2",
+                Map.of("Alice", "server-1", "Bob", "server-2"),
                 Map.of("server-2", 3), ConitType.JOIN,
                 stateWithPlayers(GamePhase.RUNNING, 1, Map.of("Alice", 0, "Bob", 0), List.of(), null, FinishReason.NONE)
         );
@@ -169,7 +173,8 @@ public class ReplicaUpdateAndRemoteChangeTest {
         assertEquals(GamePhase.WAITING, changeListener.lastBefore.gamePhase());
         assertEquals(GamePhase.RUNNING, changeListener.lastAfter.gamePhase());
 
-        // Eigene Vektoruhr wurde gemerged (server-2=3) und durch tick() auf server-1=1 erhöht
+        // Eigene Vektoruhr wurde gemerged (server-2=3) und durch tick() auf server-1=1 erhöht;
+        // publishLocalChange erhöht server-1 anschließend erneut auf 2.
         ConitDTO nextLocal = replica.publishLocalChange(ConitType.MOVE, "server-1");
         assertEquals(2L, nextLocal.version());
         assertEquals(2, nextLocal.vectorClock().get("server-1"));
@@ -182,6 +187,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
 
         ConitDTO conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-1",
+                Map.of("Alice", "server-1"),
                 null, ConitType.JOIN,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0), List.of(), null, FinishReason.NONE)
         );
@@ -195,6 +201,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
     void testUpdateMitNullStateWirftExceptionUndAendertVersionNicht() {
         ConitDTO brokenConit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-2",
+                Map.of(),
                 Map.of("server-2", 1), ConitType.JOIN, null
         );
 
@@ -223,7 +230,6 @@ public class ReplicaUpdateAndRemoteChangeTest {
         GameServiceImpl service = new GameServiceImpl(game, registry, notifier, factory);
         replica.setChangeListener(service);
 
-        // Alice ist lokal registriert, Bob tritt remote bei
         service.register(alice, new CallbackEndpoint("localhost", 8080, "/conn/alice"));
         registry.put(bob, bobListener);
 

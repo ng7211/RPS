@@ -2,7 +2,12 @@ package replication;
 
 import clock.VectorClock;
 import common.dtos.GameState;
+import common.dtos.Player;
+import common.enums.GamePhase;
 import server.Game;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class ReplicaManager implements ReplicationService{
 
@@ -17,6 +22,7 @@ public class ReplicaManager implements ReplicationService{
     private String primary;                 //aktueller Primary (Servername)
 
     private ReplicaChangeListener changeListener;
+    private final Map<String, String> playerServers = new HashMap<>();
 
     public ReplicaManager(String serverName, Game game) {
         if (serverName == null || serverName.isBlank() || game == null) {
@@ -26,6 +32,10 @@ public class ReplicaManager implements ReplicationService{
         this.game = game;
         this.clock = new VectorClock(serverName);
         this.primary = serverName;          //wer allein startet, ist zunächst Primary
+    }
+
+    public synchronized void registerLocalPlayer(String playerName) {
+        playerServers.put(playerName, serverName);
     }
 
     //Verbindung zu den anderen Servern setzen
@@ -54,13 +64,32 @@ public class ReplicaManager implements ReplicationService{
         clock.tick();
         primary = nextPrimary;
         ConitDTO conit = new ConitDTO(CONIT_ID, version, serverName, primary,
-                clock.snapshot(), type, game.exportState());
+                Map.copyOf(playerServers), clock.snapshot(), type, game.exportState());
         if (peers != null) {
             peers.update(conit);
         }
         System.out.printf("[%s] SEND conit v%d %s primary=%s VC %s%n",
                 serverName, version, type, primary, conit.vectorClock());
         return conit;
+    }
+
+    /**Liefert den Server des Spielers, welcher nach dem aktuellen Zustand am Zug ist */
+    public synchronized String nextPrimary() {
+        ReplicaState s = game.exportState();
+        if (s.phase() != GamePhase.RUNNING || s.players().size() < 2) {
+            return primary;                                   //vor Start / nach Ende: bleibt
+        }
+        Player starter = s.players().get((s.currentRound() - 1) % 2);
+        Player other = s.players().get(s.currentRound() % 2);
+        Player next;
+        if (s.pendingMoves().isEmpty()) {
+            next = starter;                                   // Runde beginnt
+        } else if (s.pendingMoves().containsKey(starter.name())) {
+            next = other;                                     // Beginner hat gezogen
+        } else {
+            next = starter;                                   // (Sonderfall) nur der andere hat gezogen
+        }
+        return playerServers.getOrDefault(next.name(), primary);
     }
 
 
@@ -78,7 +107,7 @@ public class ReplicaManager implements ReplicationService{
     }
 
     @Override
-    public void update(ConitDTO conit) {
+    public synchronized void update(ConitDTO conit) {
         if (conit.version() <= version) {
             System.out.printf("[%s] update v%d ignoriert (habe schon v%d)%n", serverName, conit.version(), version);
             return;
@@ -87,6 +116,7 @@ public class ReplicaManager implements ReplicationService{
         game.importState(conit.state());
         version = conit.version();
         primary = conit.primary();
+        playerServers.putAll(conit.playerServers());
         clock.merge(conit.vectorClock());
         GameState after = game.snapshot();
 
