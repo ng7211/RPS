@@ -65,22 +65,32 @@ public class ReplicaManager implements ReplicationService{
 
 
     @Override
-    public void hello(String serverName) {
-
+    public void hello(String otherServer) {
+        System.out.printf("[%s] hello von %s%n", serverName, otherServer);
     }
 
     @Override
-    public void syncState(ConitDTO conit) {
+    public void syncState(String targetServer, ConitDTO conit) {
 
     }
 
     @Override
     public void update(ConitDTO conit) {
-
+        System.out.printf("[%s] update v%d %s von %s%n", serverName, conit.version(), conit.type(), conit.origin());
     }
 
     @Override
-    public void bye(String serverName) {
+    public void bye(String otherServer) {
+        System.out.printf("[%s] bye von %s%n", serverName, otherServer);
+    }
 
+    /**Beim Serverstart: den anderen Servern melden, dass man existiert. */
+    public void start() {
+        if (peers != null) peers.hello(serverName);
+    }
+
+    /**Beim Herunterfahren abmelden. */
+    public void stop() {
+        if (peers != null) peers.bye(serverName);
     }
 }

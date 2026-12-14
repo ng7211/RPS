@@ -9,7 +9,7 @@ public interface ReplicationService {
     void hello(String serverName);
 
     //Antwort auf hello: vollständiger Zustand für genau den neuen Server
-    void syncState(ConitDTO conit);
+    void syncState(String targetServer, ConitDTO conit);
 
     //Zustandsupdate vom Primary an alle anderen Replikate
     void update(ConitDTO conit);

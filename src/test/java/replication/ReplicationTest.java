@@ -1,7 +1,6 @@
-// AI-GENERATED-START: JUnit 5 Tests für ReplicaManager, ReplicaState und Game exportState/importState - 14.12.2026
+// AI-GENERATED-START: JUnit 5 Tests für ReplicaManager, ReplicationService & Game State-Export/Import - 14.12.2026
 package replication;
 
-import common.*;
 import common.dtos.GameState;
 import common.dtos.Player;
 import common.enums.FinishReason;
@@ -25,6 +24,7 @@ public class ReplicationTest {
 
     private static class RecordingPeers implements ReplicationService {
         final List<String> hellos = new ArrayList<>();
+        final List<String> syncTargets = new ArrayList<>();
         final List<ConitDTO> syncedStates = new ArrayList<>();
         final List<ConitDTO> updates = new ArrayList<>();
         final List<String> byes = new ArrayList<>();
@@ -36,7 +36,8 @@ public class ReplicationTest {
         }
 
         @Override
-        public void syncState(ConitDTO conit) {
+        public void syncState(String targetServer, ConitDTO conit) {
+            syncTargets.add(targetServer);
             syncedStates.add(conit);
         }
 
@@ -63,12 +64,12 @@ public class ReplicationTest {
     void setUp() {
         game = new Game(2, new ClassicRules());
         manager = new ReplicaManager("server-1", game);
-        alice = new Player(1,"Alice");
-        bob = new Player(2,"Bob");
+        alice = new Player(1, "Alice");
+        bob = new Player(2, "Bob");
     }
 
     // ---------------------------------------------------------
-    // 1. ReplicaManager: Konstruktor & Initialzustand
+    // 1. Konstruktor & Initialzustand
     // ---------------------------------------------------------
 
     @Test
@@ -87,7 +88,7 @@ public class ReplicationTest {
     }
 
     // ---------------------------------------------------------
-    // 2. publishLocalChange: Version, Clock, Primary, Peers & Edge Cases
+    // 2. publishLocalChange, start(), stop() & Peer-Interaktionen
     // ---------------------------------------------------------
 
     @Test
@@ -147,9 +148,11 @@ public class ReplicationTest {
     }
 
     @Test
-    void testPublishLocalChangeMitNullTypeOderNullNextPrimary() {
+    void testPublishLocalChangeMitNullTypeOderNullNextPrimaryWirftException() {
         assertThrows(IllegalArgumentException.class, () -> manager.publishLocalChange(null, "server-1"));
         assertThrows(IllegalArgumentException.class, () -> manager.publishLocalChange(ConitType.JOIN, null));
+        assertThrows(IllegalArgumentException.class, () -> manager.publishLocalChange(ConitType.JOIN, ""));
+        assertThrows(IllegalArgumentException.class, () -> manager.publishLocalChange(ConitType.JOIN, "   "));
     }
 
     @Test
@@ -172,6 +175,41 @@ public class ReplicationTest {
 
         assertThrows(RuntimeException.class, () -> manager.publishLocalChange(ConitType.JOIN, "server-1"));
         assertEquals(0, peers.updates.size());
+    }
+
+    @Test
+    void testStartUndStopOhnePeersMachenNichts() {
+        assertDoesNotThrow(() -> manager.start());
+        assertDoesNotThrow(() -> manager.stop());
+    }
+
+    @Test
+    void testStartSendetHelloUndStopSendetByeAnPeers() {
+        RecordingPeers peers = new RecordingPeers();
+        manager.setPeers(peers);
+
+        manager.start();
+        assertEquals(List.of("server-1"), peers.hellos);
+        assertTrue(peers.byes.isEmpty());
+
+        manager.stop();
+        assertEquals(List.of("server-1"), peers.byes);
+    }
+
+    @Test
+    void testHelloSyncStateUpdateUndByeAufEmpfaenger() {
+        game.addPlayer(alice);
+        ConitDTO conit = manager.publishLocalChange(ConitType.JOIN, "server-1");
+
+        assertDoesNotThrow(() -> manager.hello("server-2"));
+        assertDoesNotThrow(() -> manager.syncState("server-2", conit));
+        assertDoesNotThrow(() -> manager.update(conit));
+        assertDoesNotThrow(() -> manager.bye("server-2"));
+    }
+
+    @Test
+    void testUpdateMitNullConitWirftNullPointerException() {
+        assertThrows(NullPointerException.class, () -> manager.update(null));
     }
 
     // ---------------------------------------------------------
