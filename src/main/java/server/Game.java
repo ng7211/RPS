@@ -8,6 +8,7 @@ import common.dtos.GameState;
 import common.enums.Move;
 import common.enums.Outcome;
 import common.exceptions.*;
+import replication.ReplicaState;
 
 import java.util.*;
 
@@ -227,5 +228,40 @@ public class Game {
         currentRound = m.currentRound;
         winner = m.winner;
         finishReason = m.finishReason;
+    }
+
+    /**
+     * Kompletter Zustand für die Replikation (inkl. offener Züge).
+     */
+    public synchronized ReplicaState exportState() {
+        Map<String, Move> pending = new HashMap<>();
+        pendingMoves.forEach((p, m) -> pending.put(p.name(), m));
+        Map<String, Integer> sc = new HashMap<>();
+        scores.forEach((p, s) -> sc.put(p.name(), s));
+        return new ReplicaState(
+                List.copyOf(players), pending, sc, List.copyOf(history),
+                phase, currentRound, winner, finishReason);
+    }
+
+    /**
+     * Übernimmt den Zustand eines anderen Replikats vollständig.
+     */
+    public synchronized void importState(ReplicaState s) {
+        if (s == null) throw new IllegalArgumentException("state is null");
+        players.clear();
+        players.addAll(s.players());
+        pendingMoves.clear();
+        scores.clear();
+        for (Player p : players) {
+            Move m = s.pendingMoves().get(p.name());
+            if (m != null) pendingMoves.put(p, m);
+            scores.put(p, s.scores().getOrDefault(p.name(), 0));
+        }
+        history.clear();
+        history.addAll(s.history());
+        phase = s.phase();
+        currentRound = s.currentRound();
+        winner = s.winner();
+        finishReason = s.finishReason();
     }
 }
