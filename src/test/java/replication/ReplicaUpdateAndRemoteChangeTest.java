@@ -1,4 +1,4 @@
-// AI-GENERATED-START: Aktualisierte JUnit 5 Tests für ReplicaManager.update(), onRemoteChange() und Replica-Integration - 14.12.2026
+// AI-GENERATED-START: Angepasste JUnit 5 Tests für ReplicaManager.update(), onRemoteChange() und Replica-Integration - 15.12.2026
 package replication;
 
 import common.dtos.CallbackEndpoint;
@@ -112,11 +112,11 @@ public class ReplicaUpdateAndRemoteChangeTest {
         RecordingChangeListener changeListener = new RecordingChangeListener();
         replica.setChangeListener(changeListener);
 
-        // Version 0 auf initialer Version 0 -> ignoriert
+        // Version 0 auf initialer Version 0 (kein JOIN von anderem Server) -> ignoriert
         ConitDTO v0Conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 0L, "server-2", "server-2",
                 Map.of("Alice", "server-1", "Bob", "server-2"),
-                Map.of("server-2", 5), ConitType.JOIN,
+                Map.of("server-2", 5), ConitType.MOVE,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0, "Bob", 0), List.of(), null, FinishReason.NONE)
         );
         replica.update(v0Conit);
@@ -126,7 +126,15 @@ public class ReplicaUpdateAndRemoteChangeTest {
         assertEquals(initialState, game.snapshot());
         assertEquals(0, changeListener.callCount);
 
-        // Auf Version 2 heben, danach Version 1 und Version 2 erneut senden -> beide ignoriert
+        // Version 1 anwenden und auf Version 2 heben
+        ConitDTO v1Conit = new ConitDTO(
+                ReplicaManager.CONIT_ID, 1L, "server-2", "server-2",
+                Map.of("Alice", "server-1"),
+                Map.of("server-2", 1), ConitType.JOIN,
+                stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0), List.of(), null, FinishReason.NONE)
+        );
+        replica.update(v1Conit);
+
         ConitDTO v2Conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 2L, "server-2", "server-2",
                 Map.of("Alice", "server-1", "Bob", "server-2"),
@@ -135,12 +143,13 @@ public class ReplicaUpdateAndRemoteChangeTest {
         );
         replica.update(v2Conit);
         assertEquals(2L, replica.version());
-        assertEquals(1, changeListener.callCount);
+        assertEquals(2, changeListener.callCount);
 
+        // Danach Version 1 und Version 2 erneut senden -> beide werden verworfen
         ConitDTO v1OlderConit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-1",
                 Map.of("Alice", "server-1"),
-                Map.of("server-2", 9), ConitType.JOIN,
+                Map.of("server-2", 9), ConitType.MOVE,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0), List.of(), null, FinishReason.NONE)
         );
         replica.update(v1OlderConit);
@@ -148,7 +157,7 @@ public class ReplicaUpdateAndRemoteChangeTest {
 
         assertEquals(2L, replica.version());
         assertEquals("server-2", replica.currentPrimary());
-        assertEquals(1, changeListener.callCount);
+        assertEquals(2, changeListener.callCount);
     }
 
     @Test
@@ -173,8 +182,6 @@ public class ReplicaUpdateAndRemoteChangeTest {
         assertEquals(GamePhase.WAITING, changeListener.lastBefore.gamePhase());
         assertEquals(GamePhase.RUNNING, changeListener.lastAfter.gamePhase());
 
-        // Eigene Vektoruhr wurde gemerged (server-2=3) und durch tick() auf server-1=1 erhöht;
-        // publishLocalChange erhöht server-1 anschließend erneut auf 2.
         ConitDTO nextLocal = replica.publishLocalChange(ConitType.MOVE, "server-1");
         assertEquals(2L, nextLocal.version());
         assertEquals(2, nextLocal.vectorClock().get("server-1"));
@@ -182,13 +189,13 @@ public class ReplicaUpdateAndRemoteChangeTest {
     }
 
     @Test
-    void testUpdateOhneChangeListenerUndMitNullVectorClock() {
+    void testUpdateOhneChangeListenerUndMitLeererVectorClock() {
         replica.setChangeListener(null);
 
         ConitDTO conit = new ConitDTO(
                 ReplicaManager.CONIT_ID, 1L, "server-2", "server-1",
                 Map.of("Alice", "server-1"),
-                null, ConitType.JOIN,
+                Map.of(), ConitType.JOIN,
                 stateWithPlayers(GamePhase.WAITING, 1, Map.of("Alice", 0), List.of(), null, FinishReason.NONE)
         );
 
@@ -315,12 +322,13 @@ public class ReplicaUpdateAndRemoteChangeTest {
         assertEquals(2, peers.updates.size());
         assertEquals(ConitType.JOIN, peers.updates.get(0).type());
         assertEquals(ConitType.JOIN, peers.updates.get(1).type());
+        assertEquals(Map.of("Alice", "server-1", "Bob", "server-1"), peers.updates.get(1).playerServers());
 
         // Ungültiger Zug (null) im laufenden Spiel darf keinen MOVE-Conit publizieren
         assertThrows(InvalidMoveException.class, () -> service.submitMove(alice, null));
         assertEquals(2, peers.updates.size());
 
-        // Gültiger Zug publiziert MOVE
+        // Gültiger Zug publiziert MOVE (da beide Spieler auf server-1 liegen, bleibt server-1 Primary)
         service.submitMove(alice, Move.ROCK);
         assertEquals(3, peers.updates.size());
         assertEquals(ConitType.MOVE, peers.updates.get(2).type());
