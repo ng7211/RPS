@@ -87,5 +87,21 @@ public final class ServerMain {
         System.out.println("[" + serverName + "] connected to " + brokerUrl + ", listening on " + requestQueue);
         replica.start();   // hello an die anderen Server
         //JMS-Threads halten die JVM am Leben.
+
+        System.out.println("Befehle: state | bye");
+        try (java.util.Scanner in = new java.util.Scanner(System.in)) {
+            while (in.hasNextLine()) {
+                String cmd = in.nextLine().trim().toLowerCase();
+                switch (cmd) {
+                    case "state" -> System.out.println(replica.status());
+                    case "bye" -> {
+                        System.out.println("[" + serverName + "] melde mich ab ...");
+                        System.exit(0);          // löst den Shutdown-Hook aus: bye, dann alles schließen
+                    }
+                    case "" -> { }
+                    default -> System.out.println("Unbekannt. Befehle: state | bye");
+                }
+            }
+        }
     }
 }
