@@ -30,6 +30,8 @@ public class ReplicaManager implements ReplicationService{
     private final TreeMap<Long, ConitDTO> holdBack = new TreeMap<>();   //zu früh angekommene Conits
     private Map<String, Integer> lastConitVc = Map.of();                 //VC der zuletzt angewendeten Conit
 
+    private boolean stopped = false;
+
     public ReplicaManager(String serverName, Game game) {
         if (serverName == null || serverName.isBlank() || game == null) {
             throw new IllegalArgumentException("serverName or game missing");
@@ -60,6 +62,8 @@ public class ReplicaManager implements ReplicationService{
 
     /**Beim Herunterfahren abmelden. */
     public void stop() {
+        if (stopped) return;
+        stopped = true;
         if (peers != null) peers.bye(serverName);
     }
 
